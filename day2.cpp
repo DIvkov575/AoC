@@ -5,33 +5,41 @@
 
 using namespace std;
 
-// 28736514579 too low
+// 31126339231 too low
 
 
-bool validate(const string& id) {
-    if (id.size()%2 == 1) {
-      return false;
+bool validate_pattern(const string& pattern, const string& id) {
+    for (long long j = 0; j < id.size(); j += pattern.size()) {
+      if (j + pattern.size() > id.size()) {return false; }
+
+      if (id.substr(j, pattern.size()) != pattern) {return false;}
     }
-
-    if (id.substr(0, id.size() / 2) == id.substr(id.size()/2, id.size())) {
-      return true;
-    } else {
-      return false;
-    }
+    return true;
 }
+
 
 void acc_fakes_in_range(long long& acc, const long long lower, const long long upper) {
   for (long long id_int = lower; id_int <= upper; ++id_int) {
-    string id = to_string(id_int);
+    string id= to_string(id_int);
 
-    if (validate(id)) {
-      acc += id_int;
-      cout << "id " << id << endl;
-      cout << "acc  " << acc << endl;
+    string buf{};
+    buf += id[0];
+
+    for (long long i = 1; i < id.size(); ++i) {
+      // if (id == "1188511885") {
+      //   cout << i << " " << buf << " " << id.substr(i, buf.size()) << endl;
+      // }
+      // pattern match
+      // if (id.substr(i, buf.size()) == buf) {
+        if (validate_pattern(buf, id)) { 
+          acc += id_int;
+          cout << id_int << endl;
+          break;
+        // }
+      } else {
+        buf += id[i];
+      }
     }
-
-
-
   }
 }
 
@@ -64,11 +72,10 @@ int main() {
     }
   }
 
+  // acc_fakes_in_range(acc, 1188511880, 1188511890);
 
 
 
   
   cout << acc << endl;
-
-
 }
