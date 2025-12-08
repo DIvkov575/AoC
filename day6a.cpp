@@ -1,5 +1,6 @@
 #include <string>
 #include <iostream>
+#include <ranges>
 #include <unordered_set>
 #include <numeric>
 #include <fstream>
@@ -50,7 +51,7 @@ int main() {
     int num_cols = count_columns(file);
 
     // use cpp_int for arbitrarily large numbers
-    vector<vector<cpp_int>> nums(num_cols);
+    vector<vector<string>> nums_str(num_cols); // contains reversed strings versino of each number
     vector<char> ops(num_cols);
 
     cout << "done count columns" << endl;
@@ -64,7 +65,10 @@ int main() {
             s >> word;
 
             try {
-                nums[i].push_back(cpp_int(word)); // parse as cpp_int
+                cpp_int(word);
+
+                reverse(word.begin(), word.end());
+                nums_str[i].push_back(word);
             } catch (const runtime_error&) {
             // } catch (const std::invalid_argument&) {
                 ops[i] = word[0];
@@ -73,6 +77,36 @@ int main() {
     }
 
     cout << "done reading data" << endl;
+
+
+
+    vector<vector<string>> nums(num_cols);
+    int col_ctr = 0;
+    for (vector<string> col: nums_str) {
+      auto size_view = nums_str | std::views::transfrom([](string x){x.size()});
+      int max_len = *std::ranges::max_element(size_view);
+
+      string new_num_str = "";
+      for (int i = 0; i < max_len; ++i) {
+        for (string og_num: col) {
+
+          if (i < og_num.size()){ new_num_str += og_num[i]
+          } else { /*pass*/ }
+          
+        }
+      }
+
+      nums[col_ctr++].push_back(cpp_int(new_num_str));
+    }
+
+
+  
+
+
+
+
+
+    cout << "jdone reformating" << endl;
 
     // fold data
     cpp_int agg = 0;
