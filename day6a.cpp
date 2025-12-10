@@ -17,115 +17,161 @@
 using boost::multiprecision::cpp_int;
 using namespace std;
 
-// count columns in a file
+// 91349415322732302 too high
+// 10971967361262 too high
+
+
+// Count columns in a file
 int count_columns(ifstream& file) {
     streampos init_pos = file.tellg();
 
-    // send cursor to start
+    // Send cursor to start
     file.clear();
     file.seekg(0);
 
     int num_col = 0;
     string line;
-    getline(file, line);
-    stringstream sline(line);
-    string word;
-    while (sline >> word) ++num_col;
+    if (getline(file, line)) {
+        stringstream sline(line);
+        string word;
+        while (sline >> word) ++num_col;
+    }
 
-    // restore cursor
+    // Restore cursor
     file.clear();
     file.seekg(init_pos);
 
     return num_col;
 }
 
+int count_lines(ifstream& file) {
+    streampos init_pos = file.tellg();
+
+    // Send cursor to start
+    file.clear();
+    file.seekg(0);
+
+    int num_lines = 0;
+    string line;
+    while (getline(file, line)) ++num_lines;
+
+    // Restore cursor
+    file.clear();
+    file.seekg(init_pos);
+
+    return num_lines;
+}
+
+vector<int> get_header(ifstream& file) {
+    streampos init_pos = file.tellg();
+
+    // Send cursor to start
+    file.clear();
+    file.seekg(0);
+
+    int num_lines = count_lines(file);    
+    int num_columns = count_columns(file);
+
+    vector<vector<int>> string_lengths(num_columns);
+    for (int line_count = 0; line_count < num_lines - 1; ++line_count) {
+        for (int col_count = 0; col_count < num_columns; ++col_count) {
+            string buffer;
+            file >> buffer;
+
+            string_lengths[col_count].push_back(buffer.size());
+        }
+    }
+
+    vector<int> header;
+    for (int col_count = 0; col_count < num_columns; ++col_count) {
+        header.push_back(*max_element(string_lengths[col_count].begin(), string_lengths[col_count].end()));
+    }
+
+    // Restore cursor
+    file.clear();
+    file.seekg(init_pos);
+
+    return header;
+}
+
+vector<vector<string>> transpose(vector<vector<string>> data) {
+    vector<vector<string>> transposed(data[0].size());
+    for (int i = 0; i < data[0].size(); ++i) {
+        for (int j = 0; j < data.size(); ++j) {
+            transposed[i].push_back(data[j][i]);
+        }
+    }
+    return transposed;
+}
+
+
+
 int main() {
-    // load input data
     string filename("d6.txt");
     ifstream file(filename);
     if (!file.is_open()) {
         cerr << "file didn't open" << endl;
-        throw ios_base::failure("Failed to open file: " + filename); 
+        throw ios_base::failure("Failed to open file: " + filename);
     }
 
-    int num_cols = count_columns(file);
+    int num_columns = count_columns(file);
+    int num_lines = count_lines(file);
+    vector<int> header = get_header(file);
+    vector<char> ops(num_columns);
 
-    // use cpp_int for arbitrarily large numbers
-    vector<vector<string>> nums_str(num_cols); // contains reversed strings versino of each number
-    vector<char> ops(num_cols);
+    // load data
+    vector<vector<string>> raw_data(num_columns);
+    for (int line_num = 0; line_num < num_lines - 1; ++line_num) {
+        for (int col_num = 0; col_num < num_columns; ++col_num) {
+            int col_width = header[col_num];
 
-    cout << "done count columns" << endl;
-
-    // read data
-    string buffer;
-    while (getline(file, buffer)) {
-        stringstream s(buffer);
-        for (int i = 0; i < num_cols; ++i) {
-            string word;
-            s >> word;
-
-            try {
-                cpp_int(word);
-
-                reverse(word.begin(), word.end());
-                nums_str[i].push_back(word);
-            } catch (const runtime_error&) {
-            // } catch (const std::invalid_argument&) {
-                ops[i] = word[0];
+            string buffer = "";
+            for (int i = 0; i < col_width; ++i) {
+                buffer += file.get();
             }
+            file.get();
+
+            raw_data[col_num].push_back(buffer);
         }
     }
 
-    cout << "done reading data" << endl;
-
-
-
-    vector<vector<string>> nums(num_cols);
-    int col_ctr = 0;
-    for (vector<string> col: nums_str) {
-      auto size_view = nums_str | std::views::transfrom([](string x){x.size()});
-      int max_len = *std::ranges::max_element(size_view);
-
-      string new_num_str = "";
-      for (int i = 0; i < max_len; ++i) {
-        for (string og_num: col) {
-
-          if (i < og_num.size()){ new_num_str += og_num[i]
-          } else { /*pass*/ }
-          
-        }
-      }
-
-      nums[col_ctr++].push_back(cpp_int(new_num_str));
+    for (int i = 0; i < num_columns; ++i) {
+        file >> ops[i];    
     }
 
 
-  
-
-
-
-
-
-    cout << "jdone reformating" << endl;
-
-    // fold data
-    cpp_int agg = 0;
-    for (int i = 0; i < num_cols; ++i) {
-        cpp_int acc;
-        switch (ops[i]) {
-            case '+':
-                acc = accumulate(nums[i].begin(), nums[i].end(), cpp_int(0));
-                break;
-            case '*':
-                acc = accumulate(nums[i].begin(), nums[i].end(), cpp_int(1), [](cpp_int a, cpp_int b) { return a * b; });
-                break;
-            default:
-                acc = 0; // fallback if operator not set
+    // parse data
+    vector<vector<cpp_int>> parsed_data(num_columns);
+    for (int col_num = 0; col_num < num_columns; ++col_num) {
+        int col_width = header[col_num];
+        vector<string> column = raw_data[col_num];
+        for (int col_position = 0; col_position < col_width; ++col_position) {
+            string buffer = "";
+            for (string elem: column) {
+                if (elem[col_position] != ' ') buffer += elem[col_position];
+            }
+            parsed_data[col_num].push_back(cpp_int(buffer));
         }
-
-        agg += acc;
     }
 
-    cout << agg << endl;
+
+
+    // apply operations
+    cpp_int tot_agg = 0;
+    for (int col_num = 0; col_num < num_columns; ++col_num) {
+        vector<cpp_int> col = parsed_data[col_num];
+        char op = ops[col_num];
+        cpp_int agg = 0;
+        if (op == '+') {
+            agg = accumulate(col.begin(), col.end(), cpp_int(0));
+        } else if (op == '*') {
+            agg = accumulate(col.begin(), col.end(), cpp_int(1), multiplies<cpp_int>());
+        }
+
+        tot_agg += agg;
+    }
+
+    cout << tot_agg << endl;
+
+    
 }
-
