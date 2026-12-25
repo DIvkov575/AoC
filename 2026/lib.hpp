@@ -7,10 +7,13 @@
 #include <cstdlib>
 #include <utility>
 #include <iostream>
+#include <vector>
+#include <algorithm>
+#include <print>
 
 
-using std::cout;
-using std::endl;
+
+using namespace std;
 
 // std::ifstream in("input.txt");
 //
