@@ -12,8 +12,7 @@
 #include <format>
 #include <algorithm>
 #include <bit>
-#include <tuple>
-#include <climits>
+#include <numeric>
 
 using namespace std;
 
@@ -25,6 +24,7 @@ int main() {
     vector<char> v(buffer.begin(), buffer.end());
     board.push_back(v);
   }
+  const vector<vector<char>> orig = board;
 //
 // | takes 2 microseconds to print.
 // - takes 3 microseconds to print.
@@ -128,165 +128,117 @@ int main() {
   // part 2 
 
 
-  auto ph = [](const pair<int,int>& p) -> size_t {
-    return ((size_t)p.first<<32) + p.second;
-  };
-  unordered_set<pair<int,int>, decltype(ph)> s;
-  for (int i = 0; i < n; ++i) {
-    for (int j = 0; j < m; ++j) {
-      // if ((board[i][j] != '.' && board[i][j] != '#') && degree(i, j) > 0) {
-      if (board[i][j] == '.') {
-        s.insert({i,j});
-      }
-    }
-  }
-
-
-  // this is entry point we run while set contains shit because tha tmenas there are unadress clusters
-  for (auto it = s.begin(); it != s.end(); ++it)  {
-    // build bipartite graph
-    // unordered_map<pair<int,int>, int, decltype(ph)> cluster; // pair -> k
-    unordered_map<pair<int,int>, vector<pair<int,int>>, decltype(ph)> G;
-    unordered_map<pair<int,int>, int, decltype(ph)> need;
-    auto [y,x] = *it;
-    if (board[y][x] != '.') continue;
-
-    deque<pair<int,int>> q;
-    q.push_back({y,x});
-    G[{y,x}];
-    while (!q.empty()) {
-      auto c = q.front();
-      auto [cy,cx] = c;
-      q.pop_front();
-
-      int stubs = 0;
-      for (int i = 0; i < 4; ++i) {
-        int ny = cy + dirs[i].first;
-        int nx = cx + dirs[i].second;
-        pair<int,int> nex = {ny,nx};
-
-        if (at(ny, nx) == '.') {
-          G[c].push_back(nex);
-          if (!G.count(nex)) {
-            G[nex];
-            q.push_back(nex);
-          }
-        } else if (good(cy, cx, i)) {
-          ++stubs;
-        }
-      }
-      need[c] = 2 - stubs;
-      assert(need[c] >= 1 && need[c] <= 2);
+  
+  // loop rule 
+  // I hate this shit; I gave up; I might hand rewrite later
+  {
+    int N = n * m, cells = 0;
+    for (int y = 0; y < n; ++y) {
+      for (int x = 0; x < m; ++x) cells += orig[y][x] != '#';
     }
 
-    auto bw = [&](const pair<int,int>& p) -> bool {
-      return (p.first + p.second)%2;
+    auto nbr = [&](int c, int k) -> int {
+      int ny = c / m + dirs[k].first, nx = c % m + dirs[k].second;
+      if (ny < 0 || ny >= n || nx < 0 || nx >= m || orig[ny][nx] == '#') return -1;
+      return ny * m + nx;
+    };
+    auto edge_of = [&](int c, int k) -> int {
+      int o = nbr(c, k);
+      if (o < 0) return -1;
+      if (k == 0) return 2 * c + 1;
+      if (k == 1) return 2 * o + 1;
+      if (k == 2) return 2 * c;
+      return 2 * o;
     };
 
-    // refacto to make easier to use iny <-> pair
-    vector<pair<int,int>> cells;
-    unordered_map<pair<int,int>, int, decltype(ph)> id;
-    for (auto& [cell, nbrs] : G) {
-      id[cell] = cells.size();
-      cells.push_back(cell);
-    }
-    int N = cells.size(), S = N, T = N + 1;
-
-    // biparitte classificatino
-    vector<int> to, cap;
-    vector<vector<int>> adj(N + 2);
-    auto add_edge = [&](int u, int v, int c) -> int {
-      int e = to.size();
-      adj[u].push_back(e);     to.push_back(v); cap.push_back(c);
-      adj[v].push_back(e + 1); to.push_back(u); cap.push_back(0);
-      return e;
-    };
-
-    vector<tuple<int,int,int>> links;
-    int need_black = 0, need_white = 0;
-    for (int i = 0; i < N; ++i) {
-      auto c = cells[i];
-      if (bw(c)) {
-        add_edge(i, T, need[c]);
-        need_white += need[c];
-      } else {
-        add_edge(S, i, need[c]);
-        need_black += need[c];
-        for (auto& nb : G[c]) {
-          int j = id[nb];
-          links.push_back({i, j, add_edge(i, j, 1)});
-        }
+    vector<signed char> es(2 * N, -1), used(N, 0), unk(N, 0);
+    vector<int> other(N), len(N, 1);
+    iota(other.begin(), other.end(), 0);
+    for (int c = 0; c < N; ++c) {
+      if (orig[c / m][c % m] == '#') continue;
+      for (int k : {0, 2}) {
+        int o = nbr(c, k);
+        if (o < 0) continue;
+        es[edge_of(c, k)] = 0;
+        ++unk[c];
+        ++unk[o];
       }
     }
 
-    // edmonds karp
-    int flow = 0;
-    while (true) {
-      vector<int> pe(N + 2, -1);
-      deque<int> bq;
-      bq.push_back(S);
-      pe[S] = -2;
-      while (!bq.empty() && pe[T] == -1) {
-        int u = bq.front();
-        bq.pop_front();
-        for (int e : adj[u]) {
-          if (cap[e] > 0 && pe[to[e]] == -1) {
-            pe[to[e]] = e;
-            bq.push_back(to[e]);
+    deque<int> work;
+    auto set_edge = [&](int e, int val) -> bool {
+      if (es[e] == val) return true;
+      if (es[e] != 0) return false;
+      int a = e / 2, b = e % 2 ? a + m : a + 1;
+      es[e] = val;
+      --unk[a]; --unk[b];
+      work.push_back(a); work.push_back(b);
+      if (val < 0) return true;
+
+      if (used[a] == 2 || used[b] == 2) return false;
+      ++used[a]; ++used[b];
+      int ea = other[a], eb = other[b];
+      if (ea == b) return len[a] == cells;
+
+      int L = len[ea] + len[eb];
+      other[ea] = eb; other[eb] = ea;
+      len[ea] = len[eb] = L;
+      if (L < cells) {
+        for (int k = 0; k < 4; ++k) {
+          int ne = edge_of(ea, k);
+          if (ne >= 0 && nbr(ea, k) == eb && es[ne] == 0) {
+            es[ne] = -1;
+            --unk[ea]; --unk[eb];
+            work.push_back(ea); work.push_back(eb);
           }
         }
       }
-      if (pe[T] == -1) break;
+      return true;
+    };
 
-      int f = INT_MAX;
-      for (int v = T; v != S; v = to[pe[v] ^ 1]) f = min(f, cap[pe[v]]);
-      for (int v = T; v != S; v = to[pe[v] ^ 1]) {
-        cap[pe[v]] -= f;
-        cap[pe[v] ^ 1] += f;
+    auto propagate = [&]() -> bool {
+      while (!work.empty()) {
+        int c = work.front();
+        work.pop_front();
+        int u = used[c], k = unk[c];
+        if (u > 2 || u + k < 2) return false;
+        if (k == 0 || (u < 2 && u + k > 2)) continue;
+
+        int val = u == 2 ? -1 : 1;
+        for (int d = 0; d < 4; ++d) {
+          int e = edge_of(c, d);
+          if (e >= 0 && es[e] == 0 && !set_edge(e, val)) return false;
+        }
       }
-      flow += f;
-    }
+      return true;
+    };
 
-    if (flow != need_black || flow != need_white) throw logic_error("no valid fill");
-
-    // writing shit back
-    vector<int> mask(N, 0);
-    for (int i = 0; i < N; ++i) {
-      auto [cy,cx] = cells[i];
+    for (int c = 0; c < N; ++c) {
+      int ex = exits(orig[c / m][c % m]);
+      if (!ex) continue;
       for (int d = 0; d < 4; ++d) {
-        if (good(cy, cx, d)) mask[i] |= 1 << d;
+        int e = edge_of(c, d);
+        bool want = (ex >> d) & 1;
+        if (want && e < 0) throw logic_error("tile points at nothing");
+        if (e >= 0 && !set_edge(e, want ? 1 : -1)) throw logic_error("contradiction");
       }
     }
-    for (auto [i, j, e] : links) {
-      if (cap[e] != 0) continue;
-      pair<int,int> diff = {cells[j].first - cells[i].first, cells[j].second - cells[i].second};
-      int d = find(dirs.begin(), dirs.end(), diff) - dirs.begin();
-      mask[i] |= 1 << d;
-      mask[j] |= 1 << (d ^ 1);
+    for (int c = 0; c < N; ++c) {
+      if (orig[c / m][c % m] != '#') work.push_back(c);
     }
-    for (int i = 0; i < N; ++i) {
-      assert(popcount((unsigned)mask[i]) == 2);
-      board[cells[i].first][cells[i].second] = shape_of(mask[i]);
+    if (!propagate()) throw logic_error("no single loop");
+
+    for (int c = 0; c < N; ++c) {
+      if (orig[c / m][c % m] == '#') continue;
+      if (unk[c] != 0) throw logic_error("rule alone is not enough");
+      int mask = 0;
+      for (int d = 0; d < 4; ++d) {
+        int e = edge_of(c, d);
+        if (e >= 0 && es[e] == 1) mask |= 1 << d;
+      }
+      board[c / m][c % m] = shape_of(mask);
     }
-
-    //
-    // for (auto& k: s) {
-    //   cout << k.first << " " << k.second << endl;
-    // }
-    // cout << endl;
-    //
-    // for (auto& [k,v]: G) {
-    //   cout << k.first << " " << k.second << endl;
-    // }
-
-
-
-
   }
-
-
-
-
 
   for (auto& vec: board ) {
     for (char c: vec) {
