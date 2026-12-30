@@ -5,7 +5,7 @@
 
 void p1() {
 
-  auto process_line = [](const string& line){
+  auto process_line = [&](const string& line) -> int {
 
     int n = line.size();
     int len = 1;
@@ -34,25 +34,37 @@ void p1() {
       if (res) { return len; }
     }
     return n;
-
   };
+
+
   size_t acc{};
   string line;
   string buf;
   std::ifstream in("input.txt");
-  auto t1 = chrono::system_clock().now();
-  while (getline(in, line)) {
+  auto t1 = chrono::steady_clock().now();
+  while (getline(in, buf)) {
     line += buf;
   }
-  auto t2 = chrono::system_clock().now();
-  cout << t2 - t1 << endl;
+  auto t2 = chrono::steady_clock().now();
+  cout << duration_cast<chrono::microseconds>(t2 - t1).count() << endl;
  
-
   int res = process_line(line);
-  cout << res << endl;
+  cout << "resultL " << res << endl;
 
 }
 
+int p2() {
+  ifstream file("input.txt");
+  string input;
+  string buffer;
+  while (getline(file, buffer)) {
+    input += buffer;
+  }
+
+
+
+
+}
 
 int main() {
   p1();
