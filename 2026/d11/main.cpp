@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <limits>
 #include <ranges>
 #include <iostream>
 #include <string>
@@ -43,6 +45,9 @@ vector<Inst> parse_insts(const string& path) {
     char cmp = '\0';
     int64_t c = 0;
     if (tokens.size() > 5) {
+      if (tokens.size() < 9) {
+        throw logic_error("malformed conditional");
+      }
       cmp = tokens[7][0];
       c = stoll(tokens[8]);
       if (cmp != '<' && cmp != '>') {
@@ -96,72 +101,85 @@ int64_t d1() {
   return acc;
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+  const string path = (argc > 1) ? argv[1] : "input.txt";
   vector<Inst> insts;
   try {
-    insts = parse_insts("input.txt");
+    insts = parse_insts(path);
   } catch (const exception& e) {
     cerr << e.what() << '\n';
     return 1;
   }
-  cout << "inited insts" << endl;
 
-  int64_t n = insts.size();
-  // int64_t acc = 2026;
-  vector<int64_t> candidates{2026};
-  candidates.reserve(1ul << 32);
-  // vector<int64_t> candidates(6994190, 0);
+  using Range = pair<int64_t, int64_t>;
+  constexpr int64_t INF_LO = numeric_limits<int64_t>::min();
+  constexpr int64_t INF_HI = numeric_limits<int64_t>::max();
 
+  auto merge_ranges = [&](vector<Range>& ranges) {
+    if (ranges.empty()) return;
+    sort(ranges.begin(), ranges.end());
+    size_t out = 0;
+    for (size_t i = 1; i < ranges.size(); ++i) {
+      auto [lo, hi] = ranges[i];
+      if (ranges[out].second < INF_HI && lo > ranges[out].second + 1) {
+        ranges[++out] = {lo, hi};
+      } else {
+        ranges[out].second = max(ranges[out].second, hi);
+      }
+    }
+    ranges.resize(out + 1);
+  };
 
-  auto t1 = chrono::system_clock::now();
-  auto t2 = chrono::system_clock::now();
-  t1 = chrono::system_clock::now();
-  for (int64_t i = n-1; i >= 0;--i) {
-    t2 = chrono::system_clock::now();
-    auto td = duration_cast<chrono::seconds>(t2-t1).count();
-    t1 = chrono::system_clock::now();
-    cout << i << " " << candidates.size() << " " << td<< endl;
+  vector<Range> candidates{{2026, 2026}};
+  vector<Range> tmpcandidates;
 
+  for (int64_t i = static_cast<int64_t>(insts.size()) - 1; i >= 0; --i) {
     auto [op, val, cmp, c] = insts[i];
-    vector<int64_t> tmpcandidates;
-    tmpcandidates.reserve(1ul << 32);
-
-    for (int64_t candidate: candidates) {
-      int64_t acc;
-
-      if (op == '+') {
-        acc = candidate - val;
-      } else if (op == '-') {
-        acc = val - candidate;
-      } else {
-        throw logic_error("uncreachble apply op");
-      }
-
-      if (cmp != '\0') {
-        if (cmp == '>' && candidate <= c) {
-          tmpcandidates.push_back(candidate);
-        } else if (cmp == '<' && candidate >= c) {
-          tmpcandidates.push_back(candidate);
-        }
-
-        if (cmp == '>' && acc > c) {
-          tmpcandidates.push_back(acc);
-        } else if (cmp == '<' && acc < c) {
-          tmpcandidates.push_back(acc);
-        }
-      } else {
-        tmpcandidates.push_back(acc);
-      }
-    } // canidate: candidates
-    std::swap(candidates, tmpcandidates);
     tmpcandidates.clear();
+
+    auto push_if_valid = [&](int64_t lo, int64_t hi) {
+      if (lo <= hi) {
+        tmpcandidates.emplace_back(lo, hi);
+      }
+    };
+
+    for (auto [ca, cb] : candidates) {
+      int64_t na, nb;
+      if (op == '+') {
+        na = ca - val;
+        nb = cb - val;
+      } else if (op == '-') {
+        na = val - cb;
+        nb = val - ca;
+      } else {
+        throw logic_error("unreachable apply op");
+      }
+
+      if (cmp == '\0') {
+        push_if_valid(na, nb);
+      } else if (cmp == '>') {
+        if (c < INF_HI) {
+          push_if_valid(max(na, c + 1), nb);
+        }
+        push_if_valid(ca, min(cb, c));
+      } else if (cmp == '<') {
+        if (c > INF_LO) {
+          push_if_valid(na, min(nb, c - 1));
+        }
+        push_if_valid(max(ca, c), cb);
+      }
+    }
+
+    merge_ranges(tmpcandidates);
+    candidates.swap(tmpcandidates);
   }
 
-  cout << endl;
-  for (auto candidate: candidates) {
-    cout << candidate << " ";
+  int64_t count = 0;
+  for (auto [lo, hi] : candidates) {
+    count += hi - lo + 1;
   }
-  cout << endl;
+
+  cout << count << endl;
 
   // set<int64_t> cands1(candidates.begin(), candidates.end());
   // vector<int64_t> key = {412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447, 448, 449, 450, 455, 456, 459, 460, 463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497, 498, 503, 504, 507};
